@@ -8,7 +8,7 @@ description: >
   buscar vagas, procurar emprego, job search Brazil, estágio, vaga de emprego,
   desenvolvedor júnior, trainee, oportunidades de trabalho.
 context: fork
-enabled: true  # set to false to keep this portal installed but have /scrape skip it
+enabled: false  # Gupy's terms forbid aggregating or copying the platform (see below): opt in for personal use only
 allowed-tools: Bash(bun run .agents/skills/gupy-search/cli/src/cli.ts *)
 ---
 
@@ -19,6 +19,17 @@ Brazil-wide aggregator that indexes openings from every company using Gupy as th
 recruitment ATS. No authentication, no API key, and **zero runtime dependencies** —
 it runs with just `bun`.
 
+## ⚠️ Personal use only
+
+Gupy's candidate terms of use ("Termos de Uso do Gupy Recrutamento e Seleção", version of
+01/07/2026, https://www.gupy.io/termos-de-uso-recrutamento-e-selecao-candidatos) list the
+"Portal de vagas" among the services they cover, and forbid users to "agregar, copiar ou
+duplicar partes do Gupy Recrutamento e Seleção, incluindo oportunidades de trabalho
+expiradas" (section listing what "É proibido à Pessoa Candidata"; checked 2026-12-07).
+The skill therefore ships `enabled: false`. **Enable it only for your own job search:
+keep volume low, do not republish or store listings in bulk, and do not use it
+commercially.** Run it on your own responsibility.
+
 ## Commands
 
 ### Search job listings
@@ -27,17 +38,23 @@ it runs with just `bun`.
 bun run .agents/skills/gupy-search/cli/src/cli.ts search [flags]
 ```
 
-Query syntax: phrase quoting has no effect (quoted, unquoted and reordered words return the same results); `OR` returns no results, so send one plain term per call.
+Query syntax: quotes have no effect (bare, double- and single-quoted queries return the same total), but word order does: `engenheiro de dados` totals 68 and `dados engenheiro` 41 (checked 2026-12-07); `OR` is not an operator and returns no results, so send one plain term per call, in natural word order.
 
 Key flags:
 - `--query <text>` / `-q <text>` — keyword search (title, skill, or role). Recommended.
 - `--location <text>` / `-l <text>` — city name filter, e.g. `"Goiânia"`. Matches Gupy's
-  `city` field exactly, so combine with `--remote` instead when the location constraint
+  `city` field exactly, **accents and capitalization included**: `Goiânia` totals 91 for
+  `analista`, `Goiania` 1 and `goiânia` 0 (checked 2026-12-07), so write the city as Gupy
+  spells it. Combine with `--remote` instead when the location constraint
   is really "or remote" — passing both a narrow city and a narrow query can over-filter
   to zero results (see Notes).
 - `--remote <mode>` — `remote`, `hybrid`, or `onsite` (workplace-type filter).
 - `--jobage <days>` — posted within N days. Applied **client-side** (Gupy's API has no
-  posting-age parameter) against each job's `publishedDate`.
+  posting-age parameter) against each job's `publishedDate`, and only to the page that
+  was fetched. Results come newest first, so the filter never skips a newer posting, but
+  when every job on the page is recent the next page can hold more recent ones: raise
+  `--page` to look further. Jobs without a readable date are left
+  out while the filter is on.
 - `--page <n>` — page number (1-indexed, 10 results per page).
 - `--limit <n>` / `-n <n>` — cap total results emitted (client-side).
 - `--format json|table|plain` — default `json`.
@@ -77,7 +94,7 @@ bun run .agents/skills/gupy-search/cli/src/cli.ts detail "https://<empresa>.gupy
 
 | Format | Best for |
 |--------|----------|
-| `json` | Default — programmatic use, passing IDs to `detail` |
+| `json` | Default — programmatic use, passing each result's `url` to `detail` |
 | `table` | Quick human-readable scanning |
 | `plain` | Reading a single job's full detail (`detail` command) |
 
@@ -94,9 +111,10 @@ All errors are written to **stderr** as `{ "error": "...", "code": "..." }` and 
   and one with `--remote remote`, rather than combining both flags in one call.
 - Access rules (checked 2026-11-18, details in `url-reference.md`): `portal.gupy.io/robots.txt`
   disallows nothing, and the company career pages (`<company>.gupy.io/robots.txt`) disallow
-  only `/companies` and `/candidates` — `detail` reads `/job/...`. Gupy publishes no terms
-  of use for the public job portal (only a candidate privacy notice, which says nothing about
-  automated access). The CLI identifies itself as `gupy-cli/1.0` and keeps to one request per
-  command.
+  only `/companies` and `/candidates` — `detail` reads `/job/...`. Gupy's candidate terms
+  forbid aggregating or copying the platform (see "Personal use only" above). The CLI identifies itself as `gupy-cli/1.0` and makes one request per
+  command; only a 429 or 5xx response is retried, up to six times with exponential
+  backoff, and `detail` follows a redirect only to another `https://<company>.gupy.io` page under
+  `/job/` or `/jobs/`.
 - Job IDs are numeric (e.g. `11602614`) and identify a job in results, but `detail` takes
   the result's `url`, not the id.
