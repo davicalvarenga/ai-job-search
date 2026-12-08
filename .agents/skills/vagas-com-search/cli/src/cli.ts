@@ -5,6 +5,7 @@
 
 import { runSearch, type SearchOpts } from "./commands/search.js"
 import { runDetail, type DetailOpts } from "./commands/detail.js"
+import { slugify } from "./helpers.js"
 
 interface Flags {
   _: string[]
@@ -56,6 +57,31 @@ EXAMPLES
   bun run src/cli.ts detail 2814044 --format plain
 `
 
+function writeArgError(error: string, code = "BAD_ARG"): number {
+  process.stderr.write(JSON.stringify({ error, code }) + "\n")
+  return 1
+}
+
+// Number(), not parseInt(): parseInt truncates, so "--jobage 0.5" became 0 and
+// silently turned the date filter off, and "--limit 10days" read as 10.
+// Whole numbers >= 1 only, as in the other portals.
+function parseIntFlag(name: string, raw: string | boolean | string[]): number | null {
+  const val = typeof raw === "string" ? Number(raw.trim()) : NaN
+  if (!Number.isInteger(val) || val < 1) {
+    writeArgError(`--${name} must be a whole number of at least 1, got "${raw}"`)
+    return null
+  }
+  return val
+}
+
+// Long-form names each command accepts (parseFlags resolves q/l/n first).
+// Anything else exits 1: a discarded filter would change what the search
+// returns with no error.
+const KNOWN_FLAGS: Record<string, Set<string>> = {
+  search: new Set(["query", "location", "jobage", "page", "limit", "format", "help", "h"]),
+  detail: new Set(["format", "help", "h"]),
+}
+
 async function main(): Promise<number> {
   const argv = process.argv.slice(2)
   const flags = parseFlags(argv)
@@ -66,68 +92,73 @@ async function main(): Promise<number> {
     return cmd ? 0 : 1
   }
 
+  // Own keys only: a command named "constructor" or "__proto__" must not resolve to Object.prototype.
+  const knownFlags = Object.hasOwn(KNOWN_FLAGS, cmd) ? KNOWN_FLAGS[cmd] : undefined
+  if (!knownFlags) return writeArgError(`Unknown command "${cmd}"`, "BAD_CMD")
+  for (const key of Object.keys(flags)) {
+    if (key === "_" || knownFlags.has(key)) continue
+    return writeArgError(
+      `unknown flag --${key} for '${cmd}' - flags are never silently ignored, because a discarded filter changes what the search returns; see --help`,
+      "UNKNOWN_FLAG",
+    )
+  }
+
+  // An unquoted multi-word value ("-q programador trainee") would otherwise
+  // search only its first word.
+  const extra = (flags._ as string[]).slice(cmd === "detail" ? 2 : 1)
+  if (extra.length > 0) {
+    return writeArgError(`unexpected argument "${extra[0]}" for '${cmd}'; quote multi-word values, see --help`)
+  }
+
   if (cmd === "search") {
-    const query = typeof flags.query === "string" ? flags.query : undefined
-    if (!query) {
-      process.stderr.write(
-        JSON.stringify({ error: "the --query/-q flag is required", code: "NO_QUERY" }) + "\n",
-      )
-      return 1
-    }
-    const fmt = (flags.format as string) || "json"
-
-    const parseIntFlag = (name: string, raw: string | boolean | string[]): number | null => {
-      const val = parseInt(raw as string, 10)
-      if (isNaN(val)) {
-        process.stderr.write(JSON.stringify({ error: `--${name} must be a number, got "${raw}"`, code: "BAD_ARG" }) + "\n")
-        return null
+    if (flags.query === undefined) return writeArgError("the --query/-q flag is required", "NO_QUERY")
+    // A present-but-empty value would silently broaden the search.
+    for (const name of ["query", "location", "format"]) {
+      const value = flags[name]
+      if (value !== undefined && (typeof value !== "string" || !value.trim())) {
+        return writeArgError(`--${name} requires a non-empty value`)
       }
-      return val
+    }
+    const query = flags.query as string
+    const location = flags.location as string | undefined
+    // The search URL is a slug, so a value with no letters or digits has nothing to search for.
+    if (!slugify(query)) return writeArgError(`--query "${query}" has no letters or digits to search for`, "NO_QUERY")
+    if (location !== undefined && !slugify(location)) {
+      return writeArgError(`--location "${location}" has no letters or digits to filter on`)
     }
 
-    if (flags.jobage !== undefined) {
-      const v = parseIntFlag("jobage", flags.jobage)
-      if (v === null) return 1
-      flags.jobage = String(v)
+    const fmt = flags.format !== undefined ? String(flags.format) : "json"
+    if (!["json", "table", "plain"].includes(fmt)) {
+      return writeArgError(`--format must be one of json|table|plain, got "${fmt}"`)
     }
-    if (flags.page !== undefined) {
-      const v = parseIntFlag("page", flags.page)
+
+    const ints: Record<string, number | undefined> = {}
+    for (const name of ["jobage", "page", "limit"]) {
+      if (flags[name] === undefined) continue
+      const v = parseIntFlag(name, flags[name])
       if (v === null) return 1
-      flags.page = String(v)
-    }
-    if (flags.limit !== undefined) {
-      const v = parseIntFlag("limit", flags.limit)
-      if (v === null) return 1
-      flags.limit = String(v)
+      ints[name] = v
     }
 
     const opts: SearchOpts = {
       query,
-      location: typeof flags.location === "string" ? flags.location : undefined,
-      jobage: flags.jobage ? parseInt(flags.jobage as string, 10) : undefined,
-      page: flags.page ? Math.max(1, parseInt(flags.page as string, 10)) : 1,
-      limit: flags.limit ? parseInt(flags.limit as string, 10) : undefined,
-      format: (["json", "table", "plain"].includes(fmt) ? fmt : "json") as SearchOpts["format"],
+      location,
+      jobage: ints.jobage,
+      page: ints.page ?? 1,
+      limit: ints.limit,
+      format: fmt as SearchOpts["format"],
     }
     return runSearch(opts)
   }
 
-  if (cmd === "detail") {
-    const id = (flags._ as string[])[1]
-    if (!id) {
-      process.stderr.write(JSON.stringify({ error: "detail requires an <id|url>", code: "NO_ID" }) + "\n")
-      return 1
-    }
-    const fmt = (flags.format as string) || "json"
-    const opts: DetailOpts = {
-      id,
-      format: (fmt === "plain" ? "plain" : "json") as DetailOpts["format"],
-    }
-    return runDetail(opts)
+  // detail
+  const id = (flags._ as string[])[1]
+  if (!id) return writeArgError("detail requires an <id|url>", "NO_ID")
+  const fmt = flags.format !== undefined ? String(flags.format) : "json"
+  if (!["json", "plain"].includes(fmt)) {
+    return writeArgError(`--format must be one of json|plain, got "${fmt}"`)
   }
-
-  process.stderr.write(JSON.stringify({ error: `Unknown command "${cmd}"`, code: "BAD_CMD" }) + "\n")
-  return 1
+  return runDetail({ id, format: fmt as DetailOpts["format"] })
 }
 
 main().then((code) => process.exit(code))

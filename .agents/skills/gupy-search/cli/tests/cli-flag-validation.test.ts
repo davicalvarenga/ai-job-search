@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { runCLI } from "./helpers";
 
-// Every case fails before any request: the default preload throws on fetch.
+// The validation cases fail before any request. The last test is the exception:
+// it passes validation on purpose, reaches fetch, and the default preload makes
+// that fetch throw.
 function expectJsonError(result: { exitCode: number; stderr: string }, code: string) {
   expect(result.exitCode).toBe(1);
   const err = JSON.parse(result.stderr);
@@ -28,6 +30,36 @@ describe("gupy-cli argument validation", () => {
 
   test("an unknown command exits 1 with BAD_CMD", async () => {
     expectJsonError(await runCLI(["apply"]), "BAD_CMD");
+    for (const cmd of ["constructor", "__proto__", "toString"]) {
+      expectJsonError(await runCLI([cmd]), "BAD_CMD");
+    }
+  });
+
+  test("fractional, trailing-garbage and zero numbers exit 1 with BAD_ARG", async () => {
+    for (const [flag, value] of [["--limit", "10days"], ["--page", "1.5"], ["--jobage", "0.5"], ["--jobage", "0"]]) {
+      expectJsonError(await runCLI(["search", "-q", "desenvolvedor", flag, value]), "BAD_ARG");
+    }
+  });
+
+  test("an unknown or misspelled flag exits 1 with UNKNOWN_FLAG", async () => {
+    expectJsonError(await runCLI(["search", "-q", "desenvolvedor", "--locatoin", "Goiânia"]), "UNKNOWN_FLAG");
+    expectJsonError(await runCLI(["detail", "https://qualitydigital.gupy.io/job/abc", "--remote", "remote"]), "UNKNOWN_FLAG");
+  });
+
+  test("a bare value-taking flag or an unquoted extra word exits 1 with BAD_ARG", async () => {
+    expectJsonError(await runCLI(["search", "-q", "desenvolvedor", "--location"]), "BAD_ARG");
+    expectJsonError(await runCLI(["search", "-q", "desenvolvedor", "júnior"]), "BAD_ARG");
+  });
+
+  test("an invalid --remote or --format exits 1 with BAD_ARG", async () => {
+    expectJsonError(await runCLI(["search", "-q", "desenvolvedor", "--remote", "remoto"]), "BAD_ARG");
+    expectJsonError(await runCLI(["search", "-q", "desenvolvedor", "--format", "csv"]), "BAD_ARG");
+    expectJsonError(await runCLI(["detail", "https://qualitydigital.gupy.io/job/abc", "--format", "table"]), "BAD_ARG");
+  });
+
+  test("detail only accepts /job/ paths, not the ones robots.txt disallows", async () => {
+    expectJsonError(await runCLI(["detail", "https://qualitydigital.gupy.io/companies/x"]), "BAD_ID");
+    expectJsonError(await runCLI(["detail", "https://qualitydigital.gupy.io/candidates"]), "BAD_ID");
   });
 
   test("a network failure is reported as a JSON error, not a crash", async () => {

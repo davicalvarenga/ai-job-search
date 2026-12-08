@@ -69,6 +69,8 @@ python3 tools/install_portal_clis.py
 
 No Windows: `python tools\install_portal_clis.py`.
 
+Os dois vêm **desligados** (`enabled: false` no `SKILL.md`), porque os termos de uso da Gupy e do Vagas.com proíbem copiar ou reproduzir o conteúdo deles. Para usar no seu próprio processo seletivo, troque para `enabled: true` no `.agents/skills/gupy-search/SKILL.md` e/ou no `.agents/skills/vagas-com-search/SKILL.md`. Uso pessoal apenas: volume baixo, sem republicar vagas e sem uso comercial (detalhes na seção "Personal use only" de cada `SKILL.md`).
+
 Desde a versão em que o projeto original passou a manter os portais no repositório [community-portals](https://github.com/ai-job-search-dev/community-portals), nenhum outro portal vem instalado — nem o LinkedIn nem os dinamarqueses. Para usar o LinkedIn, veja [LinkedIn](#linkedin-via-community-portals) abaixo.
 
 ### 3. Monte seu perfil
@@ -132,7 +134,7 @@ Busca nas páginas públicas do Vagas.com — um dos maiores portais generalista
 bun run .agents/skills/vagas-com-search/cli/src/cli.ts search -q "estágio desenvolvimento" --format table
 ```
 
-> ⚠️ **Uso pessoal apenas.** O `robots.txt` do Vagas.com bloqueia nominalmente crawlers da Anthropic. O skill acessa apenas as páginas públicas de busca, mas mantenha o volume baixo, não use comercialmente nem para coleta em massa, e reavalie se os termos do site mudarem. Uso por sua conta e risco — detalhes em `.agents/skills/vagas-com-search/SKILL.md`.
+> ⚠️ **Uso pessoal apenas.** Os termos de uso do Vagas.com proíbem reproduzir o conteúdo do site (§12), e o site às vezes recusa acesso automatizado com um captcha; nesse caso, use a busca web. Mantenha o volume baixo, não use comercialmente nem para coleta em massa. Uso por sua conta e risco — detalhes em `.agents/skills/vagas-com-search/SKILL.md`.
 
 ### LinkedIn (via community-portals)
 
