@@ -1,5 +1,5 @@
 ---
-framework_version: 1.4.12
+framework_version: 1.4.14
 ---
 
 # CV Templates and Tailoring Guide
@@ -52,6 +52,29 @@ A compile that stops on ``! LaTeX Error: File `<file>' not found`` (a `.sty` or 
 % ToUnicode maps to U+1F7E4, so each bullet extracts as an emoji in the PDF
 % text layer that ATS parsers read. Use moderncv.cls's own text bullet instead.
 \renewcommand*{\labelitemi}{\strut\textcolor{color1}{\large\rmfamily\textbullet}}
+% \cventry sizes itself with \maincolumnwidth, which ignores the itemize indent
+% it is called from, so every entry overflowed the right margin by exactly 1em
+% (10.95pt at 11pt, an "Overfull \hbox" per entry). \linewidth is the width
+% actually available inside the item. Same definition as moderncvbodyiii.sty
+% otherwise; etoolbox (\ifboolexpr) is already loaded by moderncv.
+\makeatletter
+\renewcommand*{\cventry}[7][.25em]{%
+  \begin{tabular*}{\linewidth}{l@{\extracolsep{\fill}}r}%
+    \ifboolexpr{%
+      test {\ifstrempty{#4}}
+      and
+      test {\ifstrempty{#5}}}%
+      {}%
+      {{\bfseries #4} & {\bfseries #5}\\}%
+    {\itshape #3\ifstrempty{#6}{}{, #6}} & {\itshape #2}\\%
+  \end{tabular*}%
+  \ifx&#7&%
+  \else{\\%
+    \begin{minipage}{\linewidth}%
+      \small#7%
+    \end{minipage}}\fi%
+  \par\addvspace{#1}}
+\makeatother
 
 \usepackage[utf8]{inputenc}
 % pdflatex fallback only (the documented engine is lualatex, which skips this
@@ -145,7 +168,7 @@ Section headings such as `\section{Core Competencies}`, `Professional Experience
 ### Profile Statement / Elevator Pitch (Best Practice)
 This is the most important section to customize. It appears right after `\makecvtitle`.
 
-Write 3-4 lines that function as an "elevator pitch": a concise, compelling introduction explaining why you're qualified for *this specific role*. Focus on what the employer gains from hiring you.
+Write 3-4 lines (the page budget below) that function as an "elevator pitch": a concise, compelling introduction explaining why you're qualified for *this specific role*. Focus on what the employer gains from hiring you.
 
 When the role sits outside your home domain, **lead with the domain-transfer argument** - the one or two sentences connecting your background to their problem (e.g. wave physics to radar signal processing) belong in the profile statement's opening, not buried in the cover letter. It is the strongest card a domain-changer holds; play it first.
 
@@ -163,7 +186,7 @@ Statements labeled *[Used for: <company>_<role>]* were extracted from archived a
 ### Core Competencies / Skills Section (Best Practice)
 Reorder and emphasize based on the role. Use bold category labels.
 
-List **5-7 key competencies** in bullet format, tailored to the specific job. For each competency, briefly explain how it adds value to the position.
+List **5 key competencies** (the page budget below) in bullet format, tailored to the specific job. For each competency, briefly explain how it adds value to the position.
 
 Use the posting's own core term in the matching bullet's bold label when it truthfully applies and is a hard keyword (per `10-echo-traps.md`) - ATS and skim-reading hiring managers match literally, and "MLOps" in a heading outperforms a paraphrase like "ML Deployment".
 
@@ -192,7 +215,7 @@ Claiming a credential not yet held is a factual misstatement, and it is the kind
 
 ### Professional Experience
 - Rewrite bullet points to emphasize aspects most relevant to the target role
-- Use 4-6 bullets for most recent role, 3-4 for previous, 2-3 for older
+- Use 4-5 bullets for the most recent role, 2-3 for the previous one, and 2 for older roles (the page budget below)
 - **Every bullet is CAR, not a job description** (see `03-writing-style.md`, "Experience bullets"): problem, action with the tool named, result. Metrics come only from `01-candidate-profile.md`; a role with no recorded metric gets a concrete qualitative result, never an invented number
 - **Dates as month/year** for every role (`Aug 2025 - Jan 2026`, `Jan 2026 - Present`), single ASCII hyphen (see "Date fields must be ASCII ranges")
 
@@ -220,7 +243,7 @@ If there is a gap in your employment history:
 
 ### Publications
 - Include Google Scholar link if applicable
-- Select 3-4 most relevant publications (not always all of them)
+- Select 2-3 most relevant publications (the page budget below; the cutting rules take this to 1-2 if the CV still overflows)
 - For non-academic roles, keep brief
 
 ### Evidence Links
@@ -233,8 +256,7 @@ Wherever the CV names a verifiable artifact - a public project, a hackathon entr
 - Each certification carries its issuer and year (`Git and GitHub (Alura, 2023)`), even when collapsed into a single line
 
 ### References
-- List 2-4 references with name, title, company, and contact
-- End with: "More references are available upon request."
+- One line: "Available upon request." (the page budget below). Do not list names and contact details on the CV
 - **Do not attach reference letters** - employers typically contact references directly
 
 ### LaTeX Special Characters (important)
