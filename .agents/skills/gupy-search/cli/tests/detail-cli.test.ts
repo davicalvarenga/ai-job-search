@@ -47,6 +47,26 @@ describe("gupy-cli detail (saved career page)", () => {
     expect(job.description).not.toMatch(/<\/?[a-z][^>]*>/i);
   });
 
+  test("reads props.pageProps.job before other objects with a name and a description", async () => {
+    // The page data also carries UI strings (dialogs with a name and a description). Put
+    // one ahead of the job and use a URL whose id matches nothing, so only the
+    // pageProps.job path picks the right object.
+    const page = readFileSync(join(import.meta.dir, "fixtures", DETAIL.fixture), "utf-8");
+    const withDialog = page.replace(
+      '"props":{',
+      '"props":{"uiDialog":{"name":"Atenção","description":"Texto de um diálogo da interface"},',
+    );
+    expect(withDialog).toContain("uiDialog");
+    const { result } = await runWithFixture(["detail", "https://qualitydigital.gupy.io/jobs/1"], {
+      ...DETAIL,
+      pathPrefix: "/jobs/",
+      body: withDialog,
+    });
+    const job = parseJSON<Record<string, string | null>>(result);
+    expect(job.title).toBe("PESSOA DESENVOLVEDORA SÊNIOR (BACK-END)");
+    expect(job.description).not.toContain("diálogo da interface");
+  });
+
   test("plain format prints the title and URL", async () => {
     const { result } = await runWithFixture(["detail", JOB_URL, "--format", "plain"], DETAIL);
     expect(result.exitCode).toBe(0);
