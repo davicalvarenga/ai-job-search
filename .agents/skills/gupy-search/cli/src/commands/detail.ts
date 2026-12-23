@@ -83,9 +83,17 @@ const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? 
 /** Next.js page props: the job object carries `description` and its own id. */
 function fromNextData(html: string, jobId: string | null, url: URL): JobDetail | null {
   for (const body of scriptBodies(html, /id=["']__NEXT_DATA__["']/i)) {
-    const candidates = [...objects(tryParse(body))].filter((o) => str(o.description) && (str(o.name) || str(o.title)))
+    const parsed = tryParse(body)
+    const isJob = (o: Json): boolean => Boolean(str(o.description) && (str(o.name) || str(o.title)))
+    // The page's own job sits at props.pageProps.job; the same tree also carries UI
+    // strings (dialogs with a name and a description), so read that path first.
+    const pageProps = ((parsed as Json | null)?.props as Json | undefined)?.pageProps as Json | undefined
+    const pageJob = pageProps?.job
+    const candidates = [...objects(parsed)].filter(isJob)
     const job =
-      candidates.find((o) => jobId !== null && (String(o.id) === jobId || String(o.jobId) === jobId)) ?? candidates[0]
+      (pageJob && typeof pageJob === "object" && !Array.isArray(pageJob) && isJob(pageJob as Json) ? (pageJob as Json) : undefined) ??
+      candidates.find((o) => jobId !== null && (String(o.id) === jobId || String(o.jobId) === jobId)) ??
+      candidates[0]
     if (!job) continue
     // relevantExperiences is the page's "additional information" block (benefits and the like).
     const sections = ["description", "responsibilities", "prerequisites", "relevantExperiences", "additionalInformation"]

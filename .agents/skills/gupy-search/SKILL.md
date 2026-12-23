@@ -45,9 +45,8 @@ Key flags:
 - `--location <text>` / `-l <text>` — city name filter, e.g. `"Goiânia"`. Matches Gupy's
   `city` field exactly, **accents and capitalization included**: `Goiânia` totals 91 for
   `analista`, `Goiania` 1 and `goiânia` 0 (checked 2026-12-07), so write the city as Gupy
-  spells it. Combine with `--remote` instead when the location constraint
-  is really "or remote" — passing both a narrow city and a narrow query can over-filter
-  to zero results (see Notes).
+  spells it. For "my city or remote", run a separate `--remote remote` search rather
+  than adding `--remote` to this one (see Notes).
 - `--remote <mode>` — `remote`, `hybrid`, or `onsite` (workplace-type filter).
 - `--jobage <days>` — posted within N days. Applied **client-side** (Gupy's API has no
   posting-age parameter) against each job's `publishedDate`, and only to the page that
